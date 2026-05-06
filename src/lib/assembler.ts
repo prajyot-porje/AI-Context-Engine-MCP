@@ -5,10 +5,10 @@ import { readFile } from "./github.js";
  * GitHub, and concatenate them with clear separators.
  *
  * Scope formats:
- *   "me"                    → context/me.md
- *   "agency"                → context/me.md + context/agency.md
- *   "agency/{project}"      → context/me.md + context/agency.md + context/projects/agency/{project}.md
- *   "personal/{project}"    → context/me.md + context/projects/personal/{project}.md
+ *   "me"                    → me.md
+ *   "agency"                → me.md + agency.md
+ *   "agency/{project}"      → me.md + agency.md + projects/agency/{project}.md
+ *   "personal/{project}"    → me.md + projects/personal/{project}.md
  */
 export async function assembleContext(scope: string): Promise<string> {
   const filePaths = resolveFilePaths(scope);
@@ -36,30 +36,30 @@ export async function assembleContext(scope: string): Promise<string> {
  */
 function resolveFilePaths(scope: string): string[] {
   if (scope === "me") {
-    return ["context/me.md"];
+    return ["me.md"];
   }
 
   if (scope === "agency") {
-    return ["context/me.md", "context/agency.md"];
+    return ["me.md", "agency.md"];
   }
 
   if (scope.startsWith("agency/")) {
     const project = scope.slice("agency/".length);
     return [
-      "context/me.md",
-      "context/agency.md",
-      `context/projects/agency/${project}.md`,
+      "me.md",
+      "agency.md",
+      `projects/agency/${project}.md`,
     ];
   }
 
   if (scope.startsWith("personal/")) {
     const project = scope.slice("personal/".length);
     return [
-      "context/me.md",
-      `context/projects/personal/${project}.md`,
+      "me.md",
+      `projects/personal/${project}.md`,
     ];
   }
 
-  // Fallback — treat as a direct file reference under context/
-  return [`context/${scope}.md`];
+  // Fallback — treat as a direct file reference
+  return [`${scope}.md`];
 }

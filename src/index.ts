@@ -47,7 +47,7 @@ server.tool(
 // @ts-ignore: TS2589: Type instantiation is excessively deep
 server.tool(
   "save_context",
-  "Evaluate a session summary with Gemini and, if worthy, append it to the " +
+  "Evaluate a session summary with AI and, if worthy, append it to the " +
     "decisions log in the appropriate context file on GitHub.",
   {
     summary: z.string().describe("What happened in the session"),

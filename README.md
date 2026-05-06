@@ -1,13 +1,13 @@
 # Context Engine MCP
 
-A production-ready **Model Context Protocol (MCP)** server that gives AI assistants persistent memory by reading and writing context files stored in a GitHub repository, with [Gemini Flash](https://ai.google.dev/) as a judgment layer to decide what's worth remembering.
+A production-ready **Model Context Protocol (MCP)** server that gives AI assistants persistent memory by reading and writing context files stored in a GitHub repository, with [OpenRouter](https://openrouter.ai/) as a judgment layer to decide what's worth remembering.
 
 ## What It Does
 
 | Tool | Purpose |
 |---|---|
 | `get_context` | Assembles and returns context markdown from GitHub, scoped to `me`, `agency`, `agency/{project}`, or `personal/{project}` |
-| `save_context` | Sends a session summary to Gemini Flash for evaluation. If the summary is worth saving, it appends a timestamped entry to the appropriate context file's **Decisions log** on GitHub |
+| `save_context` | Sends a session summary to OpenRouter for evaluation. If the summary is worth saving, it appends a timestamped entry to the appropriate context file's **Decisions log** on GitHub |
 
 ### Context Graph Structure
 
@@ -47,7 +47,7 @@ Create a `.env` file (see `.env.example`):
 GITHUB_TOKEN=ghp_...         # Fine-grained PAT with repo read/write
 GITHUB_OWNER=your-username
 GITHUB_REPO=your-context-repo
-GEMINI_API_KEY=AIza...        # Google AI Studio key
+OPEN_ROUTER_API_KEY=sk-or-...        # OpenRouter API key
 ```
 
 ## Run Locally
@@ -78,7 +78,7 @@ Add to your Claude Desktop config (`claude_desktop_config.json`):
         "GITHUB_TOKEN": "ghp_...",
         "GITHUB_OWNER": "your-username",
         "GITHUB_REPO": "your-context-repo",
-        "GEMINI_API_KEY": "AIza..."
+        "OPEN_ROUTER_API_KEY": "sk-or-..."
       }
     }
   }
@@ -105,7 +105,7 @@ Or add to your `.claude/settings.json`:
         "GITHUB_TOKEN": "ghp_...",
         "GITHUB_OWNER": "your-username",
         "GITHUB_REPO": "your-context-repo",
-        "GEMINI_API_KEY": "AIza..."
+        "OPEN_ROUTER_API_KEY": "sk-or-..."
       }
     }
   }
@@ -121,7 +121,7 @@ Or add to your `.claude/settings.json`:
    - `GITHUB_TOKEN`
    - `GITHUB_OWNER`
    - `GITHUB_REPO`
-   - `GEMINI_API_KEY`
+   - `OPEN_ROUTER_API_KEY`
 5. Railway will auto-detect `railway.toml` and deploy
 
 The `railway.toml` is pre-configured:
@@ -147,7 +147,7 @@ restartPolicyType = "on_failure"
 │  context-engine-mcp │
 │  ┌───────────────┐  │
 │  │  get_context   │──┼──► GitHub API (read .md files)
-│  │  save_context  │──┼──► Gemini Flash (judge) ──► GitHub API (write)
+│  │  save_context  │──┼──► OpenRouter (judge) ──► GitHub API (write)
 │  └───────────────┘  │
 └─────────────────────┘
 ```

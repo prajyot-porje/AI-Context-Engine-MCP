@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { judgeContext } from "../lib/gemini.js";
+import { judgeContext } from "../lib/openrouter.js";
 import { readFile, writeFile } from "../lib/github.js";
 
 export const SaveContextSchema = z.object({
@@ -20,7 +20,6 @@ interface GeminiJudgment {
   reason: string;
   entry?: string;
   score?: number;
-  target_file?: string;
 }
 
 export interface SaveContextResult {
@@ -57,8 +56,7 @@ Return JSON only, no markdown, no explanation:
   "should_save": boolean,
   "reason": "string (one sentence)",
   "entry": "string (if should_save is true: a single concise bullet point starting with today's date ${today} in format YYYY-MM-DD, written as a decision or fact, max 20 words)",
-  "score": number (0.0 to 1.0, how useful this is for future context),
-  "target_file": "string (which file to append to, e.g. context/agency.md or context/projects/agency/cresults.md)"
+  "score": number (0.0 to 1.0, how useful this is for future context)
 }`;
 
   const rawResponse = await judgeContext(prompt);
@@ -84,7 +82,14 @@ Return JSON only, no markdown, no explanation:
   }
 
   // --- Step 4: Append entry to the target file on GitHub ---
-  const targetFile = judgment.target_file!;
+  function scopeToFile(scope: string): string {
+    if (scope === "me") return "me.md";
+    if (scope === "agency") return "agency.md";
+    if (scope.startsWith("agency/")) return `projects/agency/${scope.slice(7)}.md`;
+    if (scope.startsWith("personal/")) return `projects/personal/${scope.slice(9)}.md`;
+    return "me.md";
+  }
+  const targetFile = scopeToFile(scope);
   const entry = judgment.entry!;
   const score = judgment.score ?? 0;
 
