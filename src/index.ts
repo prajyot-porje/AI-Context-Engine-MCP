@@ -1,6 +1,8 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { SSEServerTransport } from "@modelcontextprotocol/sdk/server/sse.js";
+import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
+import { randomUUID } from "crypto";
 import express from "express";
 import cors from "cors";
 import dotenv from "dotenv";
@@ -12,12 +14,7 @@ import { saveContext } from "./tools/save-context.js";
 
 dotenv.config();
 
-function createServer(): McpServer {
-  const server = new McpServer({
-    name: "prajyot-context-engine",
-    version: "1.0.0",
-  });
-
+function registerTools(server: McpServer) {
   // ── Tool: get_context ───────────────────────────────────────────────────────
   // @ts-ignore: TS2589: Type instantiation is excessively deep
   server.tool(
@@ -82,13 +79,17 @@ function createServer(): McpServer {
       }
     }
   );
-
-  return server;
 }
+
+const sessions = new Map<string, StreamableHTTPServerTransport>();
 
 // ── Start ───────────────────────────────────────────────────────────────────
 async function main() {
-  const stdioServer = createServer();
+  const stdioServer = new McpServer({
+    name: "prajyot-context-engine",
+    version: "1.0.0",
+  });
+  registerTools(stdioServer);
   const transport = new StdioServerTransport();
   await stdioServer.connect(transport);
   console.error("prajyot-context-engine MCP server running on stdio");
@@ -97,7 +98,11 @@ async function main() {
   app.use(cors());
 
   app.get("/sse", async (req, res) => {
-    const sseServer = createServer();
+    const sseServer = new McpServer({
+      name: "prajyot-context-engine",
+      version: "1.0.0",
+    });
+    registerTools(sseServer);
     const sseTransport = new SSEServerTransport("/messages", res);
     (res as any).sseTransport = sseTransport;
     await sseServer.connect(sseTransport);
@@ -109,6 +114,68 @@ async function main() {
       await sseTransport.handlePostMessage(req, res);
     } else {
       res.status(400).send("No active SSE transport for this connection");
+    }
+  });
+
+  app.options("/mcp", (req, res) => {
+    res.header("Access-Control-Allow-Origin", "*");
+    res.header("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS");
+    res.header("Access-Control-Allow-Headers", "Content-Type, mcp-session-id");
+    res.status(204).end();
+  });
+
+  app.post("/mcp", async (req, res) => {
+    res.header("Access-Control-Allow-Origin", "*");
+    res.header("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS");
+    res.header("Access-Control-Allow-Headers", "Content-Type, mcp-session-id");
+
+    const sessionId = req.headers["mcp-session-id"] as string | undefined;
+    let transport = sessionId ? sessions.get(sessionId) : undefined;
+
+    if (!transport) {
+      transport = new StreamableHTTPServerTransport({
+        sessionIdGenerator: () => randomUUID(),
+      });
+      const server = new McpServer({
+        name: "prajyot-context-engine",
+        version: "1.0.0",
+      });
+      registerTools(server);
+      sessions.set(transport.sessionId!, transport);
+      await server.connect(transport);
+    }
+
+    await transport.handleRequest(req, res, req.body);
+  });
+
+  app.get("/mcp", async (req, res) => {
+    res.header("Access-Control-Allow-Origin", "*");
+    res.header("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS");
+    res.header("Access-Control-Allow-Headers", "Content-Type, mcp-session-id");
+
+    const sessionId = req.headers["mcp-session-id"] as string | undefined;
+    const transport = sessionId ? sessions.get(sessionId) : undefined;
+
+    if (transport) {
+      await transport.handleRequest(req, res);
+    } else {
+      res.status(400).json({ error: "No session found" });
+    }
+  });
+
+  app.delete("/mcp", async (req, res) => {
+    res.header("Access-Control-Allow-Origin", "*");
+    res.header("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS");
+    res.header("Access-Control-Allow-Headers", "Content-Type, mcp-session-id");
+
+    const sessionId = req.headers["mcp-session-id"] as string | undefined;
+    const transport = sessionId ? sessions.get(sessionId) : undefined;
+
+    if (transport) {
+      await transport.handleRequest(req, res);
+      sessions.delete(sessionId!);
+    } else {
+      res.status(400).json({ error: "No session found" });
     }
   });
 
