@@ -13,10 +13,6 @@ export interface FileResult {
   sha: string;
 }
 
-/**
- * Read a file from the GitHub repo, decoding its base64 content.
- * @param path — repo-relative path, e.g. "context/me.md"
- */
 export async function readFile(path: string): Promise<FileResult> {
   const response = await octokit.repos.getContent({
     owner,
@@ -24,25 +20,21 @@ export async function readFile(path: string): Promise<FileResult> {
     path,
   });
 
-  // getContent can return an array for directories — we only handle files
   if (Array.isArray(response.data) || response.data.type !== "file") {
     throw new Error(`Path "${path}" is not a file`);
   }
 
-  const content = Buffer.from(response.data.content, "base64").toString(
-    "utf-8"
-  );
+  const fileData = response.data as {
+    content: string;
+    sha: string;
+    type: string;
+  };
 
-  return { content, sha: response.data.sha };
+  const content = Buffer.from(fileData.content, "base64").toString("utf-8");
+
+  return { content, sha: fileData.sha };
 }
 
-/**
- * Create or update a file in the GitHub repo.
- * @param path    — repo-relative path
- * @param content — full file content (will be base64-encoded automatically)
- * @param sha     — SHA of the file being replaced (required for updates)
- * @param message — commit message
- */
 export async function writeFile(
   path: string,
   content: string,
