@@ -19,11 +19,15 @@
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.12.1",
     "@octokit/rest": "^18.12.0",
+    "cors": "^2.8.6",
     "dotenv": "^16.5.0",
+    "express": "^5.2.1",
     "openai": "^6.36.0",
     "zod": "^3.24.4"
   },
   "devDependencies": {
+    "@types/cors": "^2.8.19",
+    "@types/express": "^5.0.6",
     "@types/node": "^22.15.3",
     "tsx": "^4.19.4",
     "typescript": "^5.8.3"

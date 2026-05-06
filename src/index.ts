@@ -1,5 +1,8 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { SSEServerTransport } from "@modelcontextprotocol/sdk/server/sse.js";
+import express from "express";
+import cors from "cors";
 import dotenv from "dotenv";
 
 import { z } from "zod";
@@ -84,6 +87,29 @@ async function main() {
   const transport = new StdioServerTransport();
   await server.connect(transport);
   console.error("prajyot-context-engine MCP server running on stdio");
+
+  const app = express();
+  app.use(cors());
+
+  let sseTransport: SSEServerTransport | null = null;
+
+  app.get("/sse", async (req, res) => {
+    sseTransport = new SSEServerTransport("/messages", res);
+    await server.connect(sseTransport);
+  });
+
+  app.post("/messages", async (req, res) => {
+    if (sseTransport) {
+      await sseTransport.handlePostMessage(req, res);
+    } else {
+      res.status(400).send("SSE transport not initialized");
+    }
+  });
+
+  const port = process.env.PORT ?? 3000;
+  app.listen(port, () => {
+    console.error(`prajyot-context-engine MCP server running on SSE at http://localhost:${port}/sse`);
+  });
 }
 
 main().catch((error) => {
