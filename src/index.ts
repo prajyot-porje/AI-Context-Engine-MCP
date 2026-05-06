@@ -1,0 +1,92 @@
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import dotenv from "dotenv";
+
+import { z } from "zod";
+
+import { getContext } from "./tools/get-context.js";
+import { saveContext } from "./tools/save-context.js";
+
+dotenv.config();
+
+const server = new McpServer({
+  name: "prajyot-context-engine",
+  version: "1.0.0",
+});
+
+// ── Tool: get_context ───────────────────────────────────────────────────────
+// @ts-ignore: TS2589: Type instantiation is excessively deep
+server.tool(
+  "get_context",
+  "Retrieve assembled personal/agency context from the context graph on GitHub. " +
+    'Supports scopes: "me", "agency", "agency/{project}", "personal/{project}".',
+  {
+    scope: z
+      .string()
+      .describe(
+        'Context scope — one of: "me", "agency", "agency/{project}", "personal/{project}"'
+      ),
+  },
+  async (params) => {
+    try {
+      const result = await getContext(params);
+      return { content: [{ type: "text" as const, text: result }] };
+    } catch (error: unknown) {
+      const message =
+        error instanceof Error ? error.message : String(error);
+      console.error(`[get_context] Error: ${message}`);
+      return {
+        content: [{ type: "text" as const, text: `Error: ${message}` }],
+        isError: true,
+      };
+    }
+  }
+);
+
+// ── Tool: save_context ──────────────────────────────────────────────────────
+// @ts-ignore: TS2589: Type instantiation is excessively deep
+server.tool(
+  "save_context",
+  "Evaluate a session summary with Gemini and, if worthy, append it to the " +
+    "decisions log in the appropriate context file on GitHub.",
+  {
+    summary: z.string().describe("What happened in the session"),
+    scope: z
+      .string()
+      .describe(
+        'Context scope — one of: "me", "agency", "agency/{project}", "personal/{project}"'
+      ),
+    goal: z.string().describe("What the user wanted to achieve"),
+    achieved: z.boolean().describe("Was the goal achieved"),
+  },
+  async (params) => {
+    try {
+      const result = await saveContext(params);
+      return {
+        content: [
+          { type: "text" as const, text: JSON.stringify(result, null, 2) },
+        ],
+      };
+    } catch (error: unknown) {
+      const message =
+        error instanceof Error ? error.message : String(error);
+      console.error(`[save_context] Error: ${message}`);
+      return {
+        content: [{ type: "text" as const, text: `Error: ${message}` }],
+        isError: true,
+      };
+    }
+  }
+);
+
+// ── Start ───────────────────────────────────────────────────────────────────
+async function main() {
+  const transport = new StdioServerTransport();
+  await server.connect(transport);
+  console.error("prajyot-context-engine MCP server running on stdio");
+}
+
+main().catch((error) => {
+  console.error("Fatal error starting MCP server:", error);
+  process.exit(1);
+});
