@@ -81,14 +81,17 @@ function registerTools(server: McpServer) {
   );
 }
 
-const sessions = new Map<string, StreamableHTTPServerTransport>();
+const sessions = new Map<string, { transport: StreamableHTTPServerTransport; server: McpServer }>();
 
 // ── Start ───────────────────────────────────────────────────────────────────
 async function main() {
-  const stdioServer = new McpServer({
-    name: "prajyot-context-engine",
-    version: "1.0.0",
-  });
+  const stdioServer = new McpServer(
+    {
+      name: "prajyot-context-engine",
+      version: "1.0.0",
+    },
+    { capabilities: { tools: {} } }
+  );
   registerTools(stdioServer);
   const transport = new StdioServerTransport();
   await stdioServer.connect(transport);
@@ -98,10 +101,13 @@ async function main() {
   app.use(cors());
 
   app.get("/sse", async (req, res) => {
-    const sseServer = new McpServer({
-      name: "prajyot-context-engine",
-      version: "1.0.0",
-    });
+    const sseServer = new McpServer(
+      {
+        name: "prajyot-context-engine",
+        version: "1.0.0",
+      },
+      { capabilities: { tools: {} } }
+    );
     registerTools(sseServer);
     const sseTransport = new SSEServerTransport("/messages", res);
     (res as any).sseTransport = sseTransport;
@@ -130,19 +136,27 @@ async function main() {
     res.header("Access-Control-Allow-Headers", "Content-Type, mcp-session-id");
 
     const sessionId = req.headers["mcp-session-id"] as string | undefined;
-    let transport = sessionId ? sessions.get(sessionId) : undefined;
+    let session = sessionId ? sessions.get(sessionId) : undefined;
+    let transport: StreamableHTTPServerTransport;
+    let server: McpServer;
 
-    if (!transport) {
+    if (!session) {
       transport = new StreamableHTTPServerTransport({
         sessionIdGenerator: () => randomUUID(),
       });
-      const server = new McpServer({
-        name: "prajyot-context-engine",
-        version: "1.0.0",
-      });
+      server = new McpServer(
+        {
+          name: "prajyot-context-engine",
+          version: "1.0.0",
+        },
+        { capabilities: { tools: {} } }
+      );
       registerTools(server);
-      sessions.set(transport.sessionId!, transport);
       await server.connect(transport);
+      sessions.set(transport.sessionId!, { transport, server });
+    } else {
+      transport = session.transport;
+      server = session.server;
     }
 
     await transport.handleRequest(req, res, req.body);
@@ -154,10 +168,10 @@ async function main() {
     res.header("Access-Control-Allow-Headers", "Content-Type, mcp-session-id");
 
     const sessionId = req.headers["mcp-session-id"] as string | undefined;
-    const transport = sessionId ? sessions.get(sessionId) : undefined;
+    const session = sessionId ? sessions.get(sessionId) : undefined;
 
-    if (transport) {
-      await transport.handleRequest(req, res);
+    if (session) {
+      await session.transport.handleRequest(req, res);
     } else {
       res.status(400).json({ error: "No session found" });
     }
@@ -169,10 +183,10 @@ async function main() {
     res.header("Access-Control-Allow-Headers", "Content-Type, mcp-session-id");
 
     const sessionId = req.headers["mcp-session-id"] as string | undefined;
-    const transport = sessionId ? sessions.get(sessionId) : undefined;
+    const session = sessionId ? sessions.get(sessionId) : undefined;
 
-    if (transport) {
-      await transport.handleRequest(req, res);
+    if (session) {
+      await session.transport.handleRequest(req, res);
       sessions.delete(sessionId!);
     } else {
       res.status(400).json({ error: "No session found" });
