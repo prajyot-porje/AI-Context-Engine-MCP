@@ -99,6 +99,7 @@ async function main() {
 
   const app = express();
   app.use(cors());
+  app.use(express.json())
 
   app.get("/sse", async (req, res) => {
     const sseServer = new McpServer(
@@ -127,7 +128,7 @@ async function main() {
     res.header("Access-Control-Allow-Origin", "*");
     res.header("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS");
     res.header("Access-Control-Allow-Headers", "Content-Type, mcp-session-id");
-    res.status(204).end();
+    res.status(200).end();
   });
 
   app.post("/mcp", async (req, res) => {
@@ -136,29 +137,34 @@ async function main() {
     res.header("Access-Control-Allow-Headers", "Content-Type, mcp-session-id");
 
     const sessionId = req.headers["mcp-session-id"] as string | undefined;
-    let session = sessionId ? sessions.get(sessionId) : undefined;
-    let transport: StreamableHTTPServerTransport;
-    let server: McpServer;
 
-    if (!session) {
-      transport = new StreamableHTTPServerTransport({
-        sessionIdGenerator: () => randomUUID(),
-      });
-      server = new McpServer(
-        {
-          name: "prajyot-context-engine",
-          version: "1.0.0",
-        },
-        { capabilities: { tools: {} } }
-      );
-      registerTools(server);
-      await server.connect(transport);
-      sessions.set(transport.sessionId!, { transport, server });
-    } else {
-      transport = session.transport;
-      server = session.server;
+    if (sessionId) {
+      const session = sessions.get(sessionId);
+      if (!session) {
+        res.status(404).json({ error: "Session not found" });
+        return;
+      }
+      await session.transport.handleRequest(req, res, req.body);
+      return;
     }
 
+    const server = new McpServer(
+      {
+        name: "prajyot-context-engine",
+        version: "1.0.0",
+      },
+      { capabilities: { tools: {} } }
+    );
+    registerTools(server);
+
+    const transport = new StreamableHTTPServerTransport({
+      sessionIdGenerator: () => randomUUID(),
+      onsessioninitialized: (id) => {
+        sessions.set(id, { transport, server });
+      }
+    });
+
+    await server.connect(transport);
     await transport.handleRequest(req, res, req.body);
   });
 
@@ -173,7 +179,7 @@ async function main() {
     if (session) {
       await session.transport.handleRequest(req, res);
     } else {
-      res.status(400).json({ error: "No session found" });
+      res.status(404).json({ error: "Session not found" });
     }
   });
 
@@ -189,7 +195,7 @@ async function main() {
       await session.transport.handleRequest(req, res);
       sessions.delete(sessionId!);
     } else {
-      res.status(400).json({ error: "No session found" });
+      res.status(404).json({ error: "Session not found" });
     }
   });
 
