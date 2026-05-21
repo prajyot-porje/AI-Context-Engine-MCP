@@ -3,14 +3,26 @@ import dotenv from "dotenv";
 
 dotenv.config();
 
-const client = new OpenAI({
-  baseURL: 'https://openrouter.ai/api/v1',
-  apiKey: process.env.OPEN_ROUTER_API_KEY,
-});
+let client: OpenAI | null = null;
+
+function getOpenRouterClient() {
+  if (!client) {
+    const apiKey = process.env.OPEN_ROUTER_API_KEY;
+    if (!apiKey) {
+      throw new Error("Missing OPEN_ROUTER_API_KEY environment variable");
+    }
+    client = new OpenAI({
+      baseURL: 'https://openrouter.ai/api/v1',
+      apiKey,
+    });
+  }
+  return client;
+}
 
 export async function judgeContext(prompt: string): Promise<string> {
+  const clientInstance = getOpenRouterClient();
   try {
-    const response = await client.chat.completions.create({
+    const response = await clientInstance.chat.completions.create({
       model: 'google/gemma-4-31b-it:free',
       messages: [{ role: 'user', content: prompt }],
       temperature: 0.1,
@@ -21,7 +33,7 @@ export async function judgeContext(prompt: string): Promise<string> {
   } catch (error: any) {
     if (error.status === 429) {
       try {
-        const retryResponse = await client.chat.completions.create({
+        const retryResponse = await clientInstance.chat.completions.create({
           model: 'openai/gpt-oss-20b:free',
           messages: [{ role: 'user', content: prompt }],
           temperature: 0.1,

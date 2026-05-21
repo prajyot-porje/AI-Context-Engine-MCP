@@ -3,20 +3,33 @@ import dotenv from "dotenv";
 
 dotenv.config();
 
-const octokit = new Octokit({ auth: process.env.GITHUB_TOKEN });
-
-const owner = process.env.GITHUB_OWNER!;
-const repo = process.env.GITHUB_REPO!;
-
 export interface FileResult {
   content: string;
   sha: string;
 }
 
+let octokit: Octokit | null = null;
+let owner: string = "";
+let repo: string = "";
+
+function getGithubClient() {
+  if (!octokit) {
+    const token = process.env.GITHUB_TOKEN;
+    owner = process.env.GITHUB_OWNER!;
+    repo = process.env.GITHUB_REPO!;
+    if (!token || !owner || !repo) {
+      throw new Error("Missing GITHUB_TOKEN, GITHUB_OWNER, or GITHUB_REPO environment variables");
+    }
+    octokit = new Octokit({ auth: token });
+  }
+  return { octokit, owner, repo };
+}
+
 export async function readFile(path: string): Promise<FileResult> {
-  const response = await octokit.repos.getContent({
-    owner,
-    repo,
+  const { octokit: client, owner: ownerName, repo: repoName } = getGithubClient();
+  const response = await client.repos.getContent({
+    owner: ownerName,
+    repo: repoName,
     path,
   });
 
@@ -41,9 +54,10 @@ export async function writeFile(
   sha: string,
   message: string
 ): Promise<void> {
-  await octokit.repos.createOrUpdateFileContents({
-    owner,
-    repo,
+  const { octokit: client, owner: ownerName, repo: repoName } = getGithubClient();
+  await client.repos.createOrUpdateFileContents({
+    owner: ownerName,
+    repo: repoName,
     path,
     message,
     content: Buffer.from(content, "utf-8").toString("base64"),
